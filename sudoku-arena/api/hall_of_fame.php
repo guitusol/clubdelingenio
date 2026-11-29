@@ -457,10 +457,11 @@ if ($method === 'POST') {
         exit;
     }
 
-    // Requisito de Gran Maestro Puro: Autonomía >= 90% y 0 ayudas
-    if ($autonomyIndex < 90 || $peeksCount > 0) {
+    // Requisito de Gran Maestro Puro: Autonomía >= 80% en Endemoniado, >= 90% en el resto, y 0 ayudas
+    $minAutonomy = ($difficulty === 'endemoniado') ? 80 : 90;
+    if ($autonomyIndex < $minAutonomy || $peeksCount > 0) {
         http_response_code(403);
-        echo json_encode(['success' => false, 'error' => 'Se requiere al menos un 90% de autonomía y cero ayudas para acceder al Salón de la Fama']);
+        echo json_encode(['success' => false, 'error' => "Se requiere al menos un {$minAutonomy}% de autonomía y cero ayudas para acceder al Salón de la Fama"]);
         exit;
     }
 
@@ -539,56 +540,76 @@ if ($method === 'POST') {
     $masters = loadMastersFromJson($jsonFile);
     $found = false;
 
+    $isIncomingFounder = (
+        $deviceUuid === 'founder_guillermo' ||
+        (mb_strtolower(trim($name)) === 'guillermo t.' && mb_strtolower(trim($city)) === 'valencia')
+    );
+
     foreach ($masters as &$m) {
+        $isEntryFounder = (
+            ($m['deviceUuid'] ?? '') === 'founder_guillermo' ||
+            ($m['id'] ?? '') === 'master_founder'
+        );
+
+        // El registro del fundador solo se actualiza si el envío entrante es del propio fundador
+        if ($isEntryFounder) {
+            if (!$isIncomingFounder) {
+                continue;
+            }
+
+            $found = true;
+
+            // Si es el fundador, su récord oficial de Valencia (3735 / 3137) está blindado como suelo mínimo
+            $m['id']            = 'master_founder';
+            $m['deviceUuid']    = 'founder_guillermo';
+            $m['name']          = 'Guillermo T.';
+            $m['city']          = 'Valencia';
+            $m['country']       = 'ES';
+            $m['countryName']   = 'España';
+            $m['flag']          = '🇪🇸';
+            $m['age']           = 73;
+            $m['ageGroup']      = 'legend';
+            $m['difficulty']    = 'endemoniado';
+            $m['diffLabel']     = 'Endemoniado';
+            $m['score']         = 3735;
+            $m['pureScore']     = 3137;
+            $m['timeSeconds']   = 1283;
+            $m['autonomyIndex'] = 84;
+            $m['errorsCount']   = 11;
+            $m['peeksCount']    = 0;
+            $m['seed']          = 64683;
+            $m['verified']      = true;
+            $m['rank']          = 'Gran Maestro Puro';
+            $m['date']          = '2026-11-16';
+
+            // Si la nueva partida enviada supera la marca en puntos puros o tiempo, actualizarla
+            $newPure = (int)round($score * ($autonomyIndex / 100));
+            if ($newPure > 3137 || ($newPure === 3137 && $timeSeconds < 1283)) {
+                $m['score']         = $score;
+                $m['pureScore']     = $newPure;
+                $m['timeSeconds']   = $timeSeconds;
+                $m['autonomyIndex'] = $autonomyIndex;
+                $m['peeksCount']    = $peeksCount;
+                $m['errorsCount']   = $errorsCount;
+                $m['seed']          = $seed;
+                $m['date']          = date('Y-m-d');
+            }
+            break;
+        }
+
+        if ($isIncomingFounder) {
+            continue;
+        }
+
         $matchUuid = (!empty($deviceUuid) && ($m['deviceUuid'] ?? '') === $deviceUuid);
         $matchNameCity = (
             !empty($name) && !empty($city) &&
             mb_strtolower(trim($m['name'] ?? '')) === mb_strtolower(trim($name)) &&
             mb_strtolower(trim($m['city'] ?? '')) === mb_strtolower(trim($city))
         );
-        $isFounder = ($deviceUuid === 'founder_guillermo' || ($m['deviceUuid'] ?? '') === 'founder_guillermo' || ($m['id'] ?? '') === 'master_founder' || stripos($name, 'guillermo') !== false || stripos($m['name'] ?? '', 'guillermo') !== false);
 
-        if ($matchUuid || $matchNameCity || $isFounder) {
+        if ($matchUuid || $matchNameCity) {
             $found = true;
-
-            // Si es el fundador, su récord oficial de Valencia (3735 / 3137) está blindado como suelo mínimo
-            if ($isFounder) {
-                $m['id']            = 'master_founder';
-                $m['deviceUuid']    = 'founder_guillermo';
-                $m['name']          = 'Guillermo T.';
-                $m['city']          = 'Valencia';
-                $m['country']       = 'ES';
-                $m['countryName']   = 'España';
-                $m['flag']          = '🇪🇸';
-                $m['age']           = 73;
-                $m['ageGroup']      = 'legend';
-                $m['difficulty']    = 'endemoniado';
-                $m['diffLabel']     = 'Endemoniado';
-                $m['score']         = 3735;
-                $m['pureScore']     = 3137;
-                $m['timeSeconds']   = 1283;
-                $m['autonomyIndex'] = 84;
-                $m['errorsCount']   = 11;
-                $m['peeksCount']    = 0;
-                $m['seed']          = 64683;
-                $m['verified']      = true;
-                $m['rank']          = 'Gran Maestro Puro';
-                $m['date']          = '2026-11-16';
-
-                // Si la nueva partida enviada supera la marca en puntos puros o tiempo, actualizarla
-                $newPure = (int)round($score * ($autonomyIndex / 100));
-                if ($newPure > 3137 || ($newPure === 3137 && $timeSeconds < 1283)) {
-                    $m['score']         = $score;
-                    $m['pureScore']     = $newPure;
-                    $m['timeSeconds']   = $timeSeconds;
-                    $m['autonomyIndex'] = $autonomyIndex;
-                    $m['peeksCount']    = $peeksCount;
-                    $m['errorsCount']   = $errorsCount;
-                    $m['seed']          = $seed;
-                    $m['date']          = date('Y-m-d');
-                }
-                break;
-            }
 
             // Para cualquier otro jugador: actualizar solo si supera o iguala con mejor tiempo
             $newPure = (int)round($score * ($autonomyIndex / 100));
@@ -639,6 +660,7 @@ if ($method === 'POST') {
             'difficulty'    => $difficulty,
             'diffLabel'     => $diffLabels[$difficulty] ?? ucfirst($difficulty),
             'score'         => $score,
+            'pureScore'     => (int)round($score * ($autonomyIndex / 100)),
             'timeSeconds'   => $timeSeconds,
             'autonomyIndex' => $autonomyIndex,
             'peeksCount'    => $peeksCount,

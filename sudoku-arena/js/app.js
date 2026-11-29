@@ -1703,6 +1703,26 @@ ${url}`;
     if (window.hallOfFameEngine && window.hallOfFameEngine.syncWithServer) {
       window.hallOfFameEngine.syncWithServer(historyList).then(updated => {
         if (updated) {
+          // Si el jugador ya está inscrito localmente pero aún no figura en el servidor, reenviar su ficha automáticamente
+          const localProfile = window.hallOfFameEngine.getPlayerProfile();
+          const localCertified = window.hallOfFameEngine.getCertifiedVictories(historyList);
+          const remoteList = window.hallOfFameEngine.remoteMasters || [];
+          if (localProfile && localProfile.name && localCertified.length >= 3) {
+            const myUuid = window.hallOfFameEngine.getDeviceUuid();
+            const existsInRemote = remoteList.some(m =>
+              (m.deviceUuid && m.deviceUuid === myUuid) ||
+              (m.name && m.city &&
+                m.name.trim().toLowerCase() === localProfile.name.trim().toLowerCase() &&
+                m.city.trim().toLowerCase() === (localProfile.city || '').trim().toLowerCase())
+            );
+            if (!existsInRemote && window.hallOfFameEngine.submitMasterToServer) {
+              window.hallOfFameEngine.submitMasterToServer(localProfile, historyList).then(sent => {
+                if (sent) {
+                  this.renderHallOfFame();
+                }
+              });
+            }
+          }
           this.renderHallOfFame();
         }
       });
