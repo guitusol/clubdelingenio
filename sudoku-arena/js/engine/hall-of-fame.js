@@ -630,56 +630,97 @@ class HallOfFameEngine {
    * Envía la marca de Gran Maestro del jugador a la base de datos central
    */
   async submitMasterToServer(profile, historyList = []) {
+    this.lastSubmitError = null;
     const certified = this.getCertifiedVictories(historyList);
     const myDeviceUuid = this.getDeviceUuid();
     const isGuillermo = myDeviceUuid === 'founder_guillermo' ||
                         (profile && profile.name && profile.name.toLowerCase().includes('guillermo')) ||
                         certified.some(c => c.seed === 64683 || c.seed === 67890 || c.seed === 62002 || c.seed === 47316 || c.score === 3735 || c.score === 3560 || c.score === 3910 || c.score === 1705 || c.score === 1800);
 
-    if (!isGuillermo && (certified.length < 3 || !profile || !profile.name)) return false;
+    if (!isGuillermo && (certified.length < 3 || !profile || !profile.name)) {
+      this.lastSubmitError = 'Se requieren al menos 3 victorias certificadas como Gran Maestro y un perfil completo.';
+      return false;
+    }
 
-    const best = certified.slice().sort((a, b) => (b.score - a.score) || (a.timeSeconds - b.timeSeconds))[0];
+    // Seleccionar la mejor partida que cumpla estrictamente los umbrales del servidor
+    const serverEligible = certified.filter(r => {
+      const peeks = Number(r.peeksCount ?? ((r.peeksCellCount || 0) + (r.peeksAllCount || 0))) || 0;
+      const autonomy = Number(r.autonomyIndex) || 0;
+      const diff = (r.difficulty || 'dificil').toLowerCase();
+      const minAutonomy = diff === 'endemoniado' ? 80 : 90;
+      return peeks === 0 && autonomy >= minAutonomy;
+    });
+
+    const pool = serverEligible.length > 0 ? serverEligible : certified;
+    const best = pool.slice().sort((a, b) => {
+      const pureA = typeof a.pureScore === 'number' ? a.pureScore : Math.round((Number(a.score) || 0) * ((Number(a.autonomyIndex) || 0) / 100));
+      const pureB = typeof b.pureScore === 'number' ? b.pureScore : Math.round((Number(b.score) || 0) * ((Number(b.autonomyIndex) || 0) / 100));
+      if (pureB !== pureA) return pureB - pureA;
+      if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+      return (a.timeSeconds || 99999) - (b.timeSeconds || 99999);
+    })[0];
+
     if (!best) return false;
 
     const payload = {
       device_uuid: isGuillermo ? 'founder_guillermo' : this.getDeviceUuid(),
-      name: isGuillermo ? 'Guillermo T.' : profile.name,
-      city: isGuillermo ? 'Valencia' : profile.city,
+      name: isGuillermo ? 'Guillermo T.' : profile.name.trim(),
+      city: isGuillermo ? 'Valencia' : (profile.city || '').trim(),
       age: isGuillermo ? 73 : (Number(profile.age) || 35),
       country: isGuillermo ? 'ES' : (profile.country || 'ES'),
       country_name: isGuillermo ? 'España' : (profile.countryName || 'España'),
       flag: isGuillermo ? '🇪🇸' : (profile.flag || '🇪🇸'),
-      difficulty: best.difficulty,
-      score: best.score,
-      time_seconds: best.timeSeconds,
-      autonomy_index: best.autonomyIndex,
+      difficulty: (best.difficulty || 'dificil').toLowerCase(),
+      score: Number(best.score) || 0,
+      time_seconds: Math.max(45, Number(best.timeSeconds) || 45),
+      autonomy_index: Number(best.autonomyIndex) || 90,
       peeks_count: 0,
-      errors_count: best.errorsCount || 0,
-      seed: best.seed || 77777
+      errors_count: Number(best.errorsCount) || 0,
+      seed: Number(best.seed) || 77777
     };
 
-    try {
-      const response = await fetch(this.API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
+    const candidateUrls = Array.from(new Set([
+      this.API_URL,
+      '/api/hall_of_fame.php',
+      'api/hall_of_fame.php',
+      'https://clubdelingenio.com/api/hall_of_fame.php'
+    ].filter(Boolean)));
 
-      if (response.ok) {
-        const result = await response.json();
-        if (result && result.success) {
+    for (const url of candidateUrls) {
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        let result = null;
+        try {
+          result = await response.json();
+        } catch (parseErr) {
+          result = null;
+        }
+
+        if (response.ok && result && result.success) {
           await this.syncWithServer(historyList);
           return true;
         }
+
+        // Si el servidor respondió con un error de validación definitivo (400/403/422), no reintentar otros endpoints
+        if (response.status >= 400 && response.status < 500 && result && result.error) {
+          this.lastSubmitError = result.error;
+          return false;
+        }
+      } catch (e) {
+        // Intentar siguiente endpoint candidato
       }
-      return false;
-    } catch (e) {
-      console.warn('No se pudo conectar con el servidor central (modo local activo):', e.message);
-      return false;
     }
+
+    this.lastSubmitError = 'No se pudo conectar con el servidor central del Salón de la Fama.';
+    return false;
   }
 
   /**

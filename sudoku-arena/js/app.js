@@ -935,6 +935,11 @@ class SudokuApp {
           customName: this.gameData?.customName || null
         });
         this.updateHistoryBadge();
+
+        // Si el jugador ya está inscrito en el Salón de la Fama, sincronizar automáticamente su mejor marca
+        if (window.hallOfFameEngine && window.hallOfFameEngine.checkAndAutoUpdateMaster) {
+          window.hallOfFameEngine.checkAndAutoUpdateMaster(null, this.history.getAll());
+        }
       }
 
       window.soundFx.playVictory();
@@ -2678,13 +2683,13 @@ ${url}`;
       const countryName = countryOpt ? countryOpt.getAttribute('data-name') : 'España';
       const flag = countryOpt ? countryOpt.getAttribute('data-flag') : '🇪🇸';
 
-      if (!name) {
-        alert('Por favor introduce tu nombre o alias para el Salón de la Fama.');
+      if (!name || name.length < 2) {
+        alert('Por favor introduce tu nombre o alias (mínimo 2 caracteres) para el Salón de la Fama.');
         nameInput?.focus();
         return;
       }
-      if (!city) {
-        alert('Por favor introduce tu ciudad o localidad.');
+      if (!city || city.length < 2) {
+        alert('Por favor introduce tu ciudad o localidad (mínimo 2 caracteres).');
         cityInput?.focus();
         return;
       }
@@ -2706,20 +2711,24 @@ ${url}`;
       };
 
       window.hallOfFameEngine.savePlayerProfile(profileData);
-      
-      // Enviar a la base de datos central de Club del Ingenio en segundo plano
+      this.renderHallOfFame();
+
+      // Enviar a la base de datos central de Club del Ingenio y confirmar resultado real
       if (window.hallOfFameEngine.submitMasterToServer) {
         window.hallOfFameEngine.submitMasterToServer(profileData, this.history ? this.history.getAll() : []).then(sent => {
           if (sent) {
+            if (window.soundFx) window.soundFx.playVictory();
+            this.showToast(window.i18n ? window.i18n.t('hof_reg_success_toast') : '🎉 ¡Inscripción completada! Ya formas parte oficial del Salón de la Fama.', 'success');
             this.renderHallOfFame();
+          } else {
+            const errMsg = window.hallOfFameEngine.lastSubmitError || 'No se pudo registrar en el servidor. Inténtalo de nuevo en unos momentos.';
+            this.showToast('⚠️ ' + errMsg, 'warning');
           }
         });
+      } else {
+        if (window.soundFx) window.soundFx.playVictory();
+        this.showToast(window.i18n ? window.i18n.t('hof_reg_success_toast') : '🎉 ¡Inscripción completada! Ya formas parte oficial del Salón de la Fama.', 'success');
       }
-
-      if (window.soundFx) window.soundFx.playVictory();
-
-      this.showToast(window.i18n ? window.i18n.t('hof_reg_success_toast') : '🎉 ¡Inscripción completada! Ya formas parte oficial del Salón de la Fama.', 'success');
-      this.renderHallOfFame();
     });
 
     document.getElementById('btn-hof-dismiss-profile')?.addEventListener('click', () => {
