@@ -68,6 +68,70 @@ class SudokuApp {
     this.updateHistoryBadge();
     this.checkUrlChallenge();
     this.updateCompromisedUI();
+    this.checkStartupHallOfFameEligibility();
+  }
+
+  /**
+   * Al entrar en Sudoku Arena, si el jugador tiene 3+ victorias de Maestro certificadas,
+   * comprueba contra el servidor si ya figura en el Salón de la Fama y, si no está,
+   * resincroniza su perfil local o le invita directamente a inscribirse.
+   */
+  checkStartupHallOfFameEligibility() {
+    if (!window.hallOfFameEngine || !this.history) return;
+
+    const historyList = this.history.getAll();
+    const certified = window.hallOfFameEngine.getCertifiedVictories(historyList);
+    if (certified.length < 3) return;
+
+    window.hallOfFameEngine.syncWithServer(historyList).then(synced => {
+      const profile = window.hallOfFameEngine.getPlayerProfile();
+      const myUuid = window.hallOfFameEngine.getDeviceUuid();
+      const remoteList = window.hallOfFameEngine.remoteMasters || [];
+
+      const isFounder = myUuid === 'founder_guillermo' ||
+        (profile && profile.name && profile.name.toLowerCase().includes('guillermo'));
+
+      const existsInRemote = isFounder || (synced && remoteList.some(m =>
+        (m.deviceUuid && m.deviceUuid === myUuid) ||
+        (profile && profile.name && m.name && m.city &&
+          m.name.trim().toLowerCase() === profile.name.trim().toLowerCase() &&
+          m.city.trim().toLowerCase() === (profile.city || '').trim().toLowerCase())
+      ));
+
+      if (existsInRemote) return;
+
+      // Si ya tiene perfil local guardado pero no figura en el servidor, subirlo automáticamente
+      if (profile && profile.name) {
+        if (window.hallOfFameEngine.submitMasterToServer) {
+          window.hallOfFameEngine.submitMasterToServer(profile, historyList).then(sent => {
+            if (sent) {
+              this.showToast('🏛️ ¡Tu marca de Maestro ya está publicada en el Salón de la Fama!', 'success');
+            }
+          });
+        }
+        return;
+      }
+
+      // Si no tiene perfil y no ha pospuesto la invitación en las últimas 24 horas, invitarle
+      try {
+        const dismissedAt = Number(localStorage.getItem('sudoku_arena_hof_invite_dismissed_at') || 0);
+        if (dismissedAt && (Date.now() - dismissedAt) < 24 * 60 * 60 * 1000) {
+          return;
+        }
+      } catch (e) {
+        // Ignorar error de almacenamiento
+      }
+
+      setTimeout(() => {
+        // No interrumpir si ya hay otro modal abierto
+        const anyModalOpen = document.querySelector('.modal-overlay.active');
+        if (anyModalOpen) return;
+
+        const countEl = document.getElementById('hof-startup-invite-count');
+        if (countEl) countEl.textContent = certified.length;
+        this.openModal('modal-hof-startup-invite');
+      }, 900);
+    });
   }
 
   /**
@@ -2751,6 +2815,21 @@ ${url}`;
       this.closeModal('modal-gameover');
       this.openHallOfFameModal();
     });
+
+    // Botones del modal de invitación automática al Salón de la Fama al entrar
+    document.getElementById('btn-hof-invite-accept')?.addEventListener('click', () => {
+      this.closeModal('modal-hof-startup-invite');
+      this.openHallOfFameModal();
+    });
+
+    const dismissStartupInvite = () => {
+      try {
+        localStorage.setItem('sudoku_arena_hof_invite_dismissed_at', String(Date.now()));
+      } catch (e) {}
+      this.closeModal('modal-hof-startup-invite');
+    };
+    document.getElementById('btn-hof-invite-later')?.addEventListener('click', dismissStartupInvite);
+    document.getElementById('btn-hof-invite-close')?.addEventListener('click', dismissStartupInvite);
 
     document.getElementById('btn-hof-edit-profile')?.addEventListener('click', () => {
       const p = window.hallOfFameEngine.getPlayerProfile();
