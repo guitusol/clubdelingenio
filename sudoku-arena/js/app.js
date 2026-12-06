@@ -88,15 +88,12 @@ class SudokuApp {
       const myUuid = window.hallOfFameEngine.getDeviceUuid();
       const remoteList = window.hallOfFameEngine.remoteMasters || [];
 
-      const isFounder = myUuid === 'founder_guillermo' ||
-        (profile && profile.name && profile.name.toLowerCase().includes('guillermo'));
-
-      const existsInRemote = isFounder || (synced && remoteList.some(m =>
+      const existsInRemote = synced && remoteList.some(m =>
         (m.deviceUuid && m.deviceUuid === myUuid) ||
         (profile && profile.name && m.name && m.city &&
           m.name.trim().toLowerCase() === profile.name.trim().toLowerCase() &&
           m.city.trim().toLowerCase() === (profile.city || '').trim().toLowerCase())
-      ));
+      );
 
       if (existsInRemote) return;
 
@@ -127,9 +124,36 @@ class SudokuApp {
         const anyModalOpen = document.querySelector('.modal-overlay.active');
         if (anyModalOpen) return;
 
+        const bestRecord = window.hallOfFameEngine.getBestCertifiedRecord
+          ? window.hallOfFameEngine.getBestCertifiedRecord(historyList)
+          : null;
+        if (!bestRecord) return;
+
         const countEl = document.getElementById('hof-startup-invite-count');
         if (countEl) countEl.textContent = certified.length;
+
+        const bestMarkEl = document.getElementById('hof-startup-best-mark');
+        if (bestMarkEl) {
+          const pure = typeof bestRecord.pureScore === 'number'
+            ? bestRecord.pureScore
+            : Math.round((Number(bestRecord.score) || 0) * ((Number(bestRecord.autonomyIndex) || 0) / 100));
+          const diffMap = { facil: 'Fácil', medio: 'Medio', dificil: 'Difícil', endemoniado: 'Endemoniado' };
+          const diffLabel = diffMap[(bestRecord.difficulty || '').toLowerCase()] || bestRecord.difficulty || 'Difícil';
+          const mins = Math.floor((Number(bestRecord.timeSeconds) || 0) / 60);
+          const secs = String((Number(bestRecord.timeSeconds) || 0) % 60).padStart(2, '0');
+          bestMarkEl.textContent = `🏆 Tu mejor marca: ${pure} pts puros · ${diffLabel} · ${bestRecord.autonomyIndex || 0}% aut. · ${mins}:${secs}`;
+        }
+
+        const errEl = document.getElementById('hof-startup-invite-error');
+        if (errEl) {
+          errEl.style.display = 'none';
+          errEl.textContent = '';
+        }
+
         this.openModal('modal-hof-startup-invite');
+        setTimeout(() => {
+          document.getElementById('hof-startup-name')?.focus();
+        }, 120);
       }, 900);
     });
   }
@@ -2816,10 +2840,86 @@ ${url}`;
       this.openHallOfFameModal();
     });
 
-    // Botones del modal de invitación automática al Salón de la Fama al entrar
-    document.getElementById('btn-hof-invite-accept')?.addEventListener('click', () => {
-      this.closeModal('modal-hof-startup-invite');
-      this.openHallOfFameModal();
+    // Formulario directo del modal de invitación automática al Salón de la Fama al entrar
+    document.getElementById('hof-startup-invite-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById('hof-startup-name');
+      const cityInput = document.getElementById('hof-startup-city');
+      const ageInput = document.getElementById('hof-startup-age');
+      const countrySelect = document.getElementById('hof-startup-country');
+      const errEl = document.getElementById('hof-startup-invite-error');
+      const submitBtn = document.getElementById('btn-hof-invite-accept');
+
+      const showErr = (msg) => {
+        if (errEl) {
+          errEl.textContent = msg;
+          errEl.style.display = 'block';
+        }
+      };
+      if (errEl) {
+        errEl.style.display = 'none';
+        errEl.textContent = '';
+      }
+
+      const name = (nameInput?.value || '').trim();
+      const city = (cityInput?.value || '').trim();
+      const age = Number(ageInput?.value || 0);
+      const countryOpt = countrySelect?.options[countrySelect.selectedIndex];
+      const country = countryOpt ? countryOpt.value : 'ES';
+      const countryName = countryOpt ? (countryOpt.getAttribute('data-name') || 'España') : 'España';
+      const flag = countryOpt ? (countryOpt.getAttribute('data-flag') || '🇪🇸') : '🇪🇸';
+
+      if (name.length < 2) {
+        showErr('Introduce tu nombre o alias (mínimo 2 caracteres).');
+        nameInput?.focus();
+        return;
+      }
+      if (city.length < 2) {
+        showErr('Introduce tu ciudad o localidad (mínimo 2 caracteres).');
+        cityInput?.focus();
+        return;
+      }
+      if (!age || age < 5 || age > 110) {
+        showErr('Introduce una edad válida (entre 5 y 110).');
+        ageInput?.focus();
+        return;
+      }
+
+      const profileData = {
+        name,
+        city,
+        age,
+        ageGroup: window.hallOfFameEngine ? window.hallOfFameEngine.getAgeGroup(age) : 'adult',
+        country,
+        countryName,
+        flag,
+        registeredAt: Date.now()
+      };
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span>⏳</span> <span>Publicando tu mejor marca...</span>';
+      }
+
+      window.hallOfFameEngine.savePlayerProfile(profileData);
+      const historyList = this.history ? this.history.getAll() : [];
+
+      window.hallOfFameEngine.submitMasterToServer(profileData, historyList).then(sent => {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<span>👑</span> <span>Apuntarme con mi mejor marca</span>';
+        }
+        if (sent) {
+          try { localStorage.removeItem('sudoku_arena_hof_invite_dismissed_at'); } catch (err) {}
+          if (window.soundFx) window.soundFx.playVictory();
+          this.closeModal('modal-hof-startup-invite');
+          this.showToast('🎉 ¡Inscrito en el Salón de la Fama con tu mejor marca!', 'success');
+          this.openHallOfFameModal();
+        } else {
+          const errMsg = window.hallOfFameEngine.lastSubmitError || 'No se pudo publicar en el servidor. Inténtalo de nuevo.';
+          showErr('⚠️ ' + errMsg);
+        }
+      });
     });
 
     const dismissStartupInvite = () => {

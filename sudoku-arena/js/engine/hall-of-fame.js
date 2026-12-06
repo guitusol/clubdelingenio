@@ -11,6 +11,8 @@ class HallOfFameEngine {
     this.PROFILE_KEY = 'sudoku_arena_player_master_profile_v1';
     this.DEVICE_UUID_KEY = 'sudoku_arena_device_uuid_v1';
     this.CACHE_KEY = 'sudoku_arena_remote_masters_cache_v1';
+    this.CLEANUP_FLAG_KEY = 'sudoku_arena_hof_identity_cleanup_v1';
+    this._purgeAutoInjectedFounderIdentity();
     // Detección automática del endpoint: si se ejecuta en GitHub Pages apunta a la API central en producción; en caso contrario, usa la ruta local
     this.API_URL = (typeof window !== 'undefined' && window.location && window.location.origin.includes('github.io'))
       ? 'https://clubdelingenio.com/api/hall_of_fame.php'
@@ -253,51 +255,74 @@ class HallOfFameEngine {
   }
 
   /**
+   * Devuelve la mejor partida certificada y elegible para el servidor del jugador
+   */
+  getBestCertifiedRecord(historyList = []) {
+    const certified = this.getCertifiedVictories(historyList);
+    if (!certified.length) return null;
+
+    const serverEligible = certified.filter(r => {
+      const peeks = Number(r.peeksCount ?? ((r.peeksCellCount || 0) + (r.peeksAllCount || 0))) || 0;
+      const autonomy = Number(r.autonomyIndex) || 0;
+      const diff = (r.difficulty || 'dificil').toLowerCase();
+      const minAutonomy = diff === 'endemoniado' ? 80 : 90;
+      return peeks === 0 && autonomy >= minAutonomy;
+    });
+
+    const pool = serverEligible.length > 0 ? serverEligible : certified;
+    return pool.slice().sort((a, b) => {
+      const pureA = typeof a.pureScore === 'number' ? a.pureScore : Math.round((Number(a.score) || 0) * ((Number(a.autonomyIndex) || 0) / 100));
+      const pureB = typeof b.pureScore === 'number' ? b.pureScore : Math.round((Number(b.score) || 0) * ((Number(b.autonomyIndex) || 0) / 100));
+      if (pureB !== pureA) return pureB - pureA;
+      if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+      return (a.timeSeconds || 99999) - (b.timeSeconds || 99999);
+    })[0] || null;
+  }
+
+  /**
+   * Limpieza única de la identidad auto-inyectada por versiones anteriores
+   * (cuando el historial de demostración hacía que cualquier navegador recibiese
+   * automáticamente el perfil founder_guillermo / Guillermo T.).
+   */
+  _purgeAutoInjectedFounderIdentity() {
+    try {
+      if (localStorage.getItem(this.CLEANUP_FLAG_KEY) === '1') return;
+      const myUuid = localStorage.getItem(this.DEVICE_UUID_KEY);
+      const profRaw = localStorage.getItem(this.PROFILE_KEY);
+      let prof = null;
+      try { prof = profRaw ? JSON.parse(profRaw) : null; } catch (e) { prof = null; }
+
+      const isAutoInjectedProfile = Boolean(
+        prof && (
+          prof.registeredAt === 1729760880000 ||
+          (prof.deviceUuid === 'founder_guillermo' && (!prof.name || prof.name === 'Guillermo T.'))
+        )
+      );
+
+      if (isAutoInjectedProfile) {
+        localStorage.removeItem(this.PROFILE_KEY);
+      } else if (prof && prof.deviceUuid === 'founder_guillermo') {
+        // Jugador veterano que ya había puesto su propio nombre: conservar su perfil con nuevo UUID
+        delete prof.deviceUuid;
+        localStorage.setItem(this.PROFILE_KEY, JSON.stringify(prof));
+      }
+
+      if (myUuid === 'founder_guillermo' || isAutoInjectedProfile) {
+        localStorage.removeItem(this.DEVICE_UUID_KEY);
+      }
+      localStorage.setItem(this.CLEANUP_FLAG_KEY, '1');
+    } catch (e) {
+      // Ignorar errores de almacenamiento
+    }
+  }
+
+  /**
    * Devuelve el perfil demográfico anónimo guardado para el jugador
    */
   getPlayerProfile() {
     try {
       const data = localStorage.getItem(this.PROFILE_KEY);
-      let profile = data ? JSON.parse(data) : null;
-
-      const myUuid = localStorage.getItem(this.DEVICE_UUID_KEY);
-      const isGuillermo = (profile && profile.name && profile.name.toLowerCase().includes('guillermo')) ||
-                          myUuid === 'founder_guillermo';
-
-      if (profile && (isGuillermo || (profile.name && profile.name.toLowerCase().includes('guillermo')) || profile.city === 'Madrid')) {
-        if (!profile.name || profile.name.toLowerCase().includes('guillermo')) {
-          profile.name = 'Guillermo T.';
-          profile.city = 'Valencia';
-          profile.age = 73;
-          profile.ageGroup = 'legend';
-          profile.country = 'ES';
-          profile.countryName = 'España';
-          profile.flag = '🇪🇸';
-          profile.deviceUuid = 'founder_guillermo';
-          localStorage.setItem(this.PROFILE_KEY, JSON.stringify(profile));
-          localStorage.setItem(this.DEVICE_UUID_KEY, 'founder_guillermo');
-        }
-      } else if (!profile) {
-        const histRaw = localStorage.getItem('sudoku_arena_player_history_v1');
-        const hasGuillermoHist = histRaw && (histRaw.includes('67890') || histRaw.includes('1705'));
-        if (hasGuillermoHist || myUuid === 'founder_guillermo') {
-          profile = {
-            deviceUuid: 'founder_guillermo',
-            name: 'Guillermo T.',
-            city: 'Valencia',
-            country: 'ES',
-            countryName: 'España',
-            flag: '🇪🇸',
-            age: 73,
-            ageGroup: 'legend',
-            registeredAt: 1729760880000
-          };
-          localStorage.setItem(this.PROFILE_KEY, JSON.stringify(profile));
-          localStorage.setItem(this.DEVICE_UUID_KEY, 'founder_guillermo');
-        }
-      }
-
-      return profile;
+      return data ? JSON.parse(data) : null;
     } catch (e) {
       return null;
     }
@@ -308,17 +333,7 @@ class HallOfFameEngine {
    */
   savePlayerProfile(profile) {
     try {
-      if (profile && profile.name && profile.name.toLowerCase().includes('guillermo')) {
-        profile.name = 'Guillermo T.';
-        profile.city = 'Valencia';
-        profile.age = 73;
-        profile.ageGroup = 'legend';
-        profile.country = 'ES';
-        profile.countryName = 'España';
-        profile.flag = '🇪🇸';
-        profile.deviceUuid = 'founder_guillermo';
-        localStorage.setItem(this.DEVICE_UUID_KEY, 'founder_guillermo');
-      }
+      if (!profile) return;
       localStorage.setItem(this.PROFILE_KEY, JSON.stringify(profile));
     } catch (e) {
       console.error('Error guardando perfil de maestro:', e);
@@ -330,16 +345,6 @@ class HallOfFameEngine {
    */
   getDeviceUuid() {
     try {
-      const profRaw = localStorage.getItem(this.PROFILE_KEY);
-      if (profRaw && profRaw.toLowerCase().includes('guillermo')) {
-        localStorage.setItem(this.DEVICE_UUID_KEY, 'founder_guillermo');
-        return 'founder_guillermo';
-      }
-      const histRaw = localStorage.getItem('sudoku_arena_player_history_v1');
-      if (histRaw && (histRaw.includes('67890') || histRaw.includes('1705'))) {
-        localStorage.setItem(this.DEVICE_UUID_KEY, 'founder_guillermo');
-        return 'founder_guillermo';
-      }
       let uuid = localStorage.getItem(this.DEVICE_UUID_KEY);
       if (!uuid) {
         uuid = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10);
@@ -411,9 +416,6 @@ class HallOfFameEngine {
     const profile = this.getPlayerProfile();
     const myDeviceUuid = this.getDeviceUuid();
     const certified = this.getCertifiedVictories(historyList);
-    const isGuillermo = myDeviceUuid === 'founder_guillermo' ||
-                        (profile && profile.name && profile.name.toLowerCase().includes('guillermo')) ||
-                        certified.some(c => c.seed === 67890 || c.seed === 64683 || c.seed === 47316 || c.score === 3735 || c.score === 3560 || c.score === 3910 || c.score === 1705 || c.score === 1800);
 
     const bestLocal = certified.length > 0 ?
       certified.slice().sort((a, b) => (b.score - a.score) || (a.timeSeconds - b.timeSeconds))[0] :
@@ -421,35 +423,22 @@ class HallOfFameEngine {
 
     let playerAlreadyInList = false;
 
-    // 2. Comprobar si el jugador actual ya está en el ranking
+    // 2. Comprobar si el jugador actual ya está en el ranking (por UUID o por perfil explícito Nombre + Ciudad)
     list.forEach(m => {
-      // Si es la entrada de Guillermo (fundador), blindar con su marca oficial legítima de Valencia
-      const isEntryGuillermo = (m.deviceUuid === 'founder_guillermo' || m.id === 'master_founder' || (m.name && m.name.toLowerCase().includes('guillermo')));
-      if (isEntryGuillermo) {
-        m.id = 'master_founder';
-        m.deviceUuid = 'founder_guillermo';
-        m.name = 'Guillermo T.';
-        m.city = 'Valencia';
-        m.age = 73;
-        m.country = 'ES';
-        m.countryName = 'España';
-        m.flag = '🇪🇸';
-        m.ageGroup = 'legend';
-        m.score = 3735;
-        m.pureScore = 3137;
-        m.autonomyIndex = 84;
-        m.timeSeconds = 1283;
-        m.difficulty = 'endemoniado';
-        m.diffLabel = 'Endemoniado';
-        m.rank = 'Gran Maestro Puro';
-        m.errorsCount = 11;
-        m.peeksCount = 0;
-        m.seed = 64683;
-        m.date = '2026-11-16';
+      const isCurrentMatch = (m.deviceUuid && m.deviceUuid === myDeviceUuid) ||
+        (profile && profile.name && m.name && m.city &&
+         m.name.trim().toLowerCase() === profile.name.trim().toLowerCase() &&
+         m.city.trim().toLowerCase() === (profile.city || '').trim().toLowerCase());
 
-        // Si tiene un récord local que supera la marca, actualizar
+      if (isCurrentMatch) {
+        m.isCurrentPlayer = true;
+        playerAlreadyInList = true;
+
+        // Si el récord local bate al del servidor con autonomía válida, actualizar
         const localPure = bestLocal ? (typeof bestLocal.pureScore === 'number' ? bestLocal.pureScore : Math.round(bestLocal.score * (bestLocal.autonomyIndex / 100))) : 0;
-        if (bestLocal && (localPure > m.pureScore || (localPure === m.pureScore && bestLocal.timeSeconds < m.timeSeconds)) && bestLocal.autonomyIndex <= 96) {
+        const currentPure = typeof m.pureScore === 'number' ? m.pureScore : Math.round((m.score || 0) * ((m.autonomyIndex || 0) / 100));
+
+        if (bestLocal && localPure > currentPure && bestLocal.autonomyIndex <= 96) {
           m.score = bestLocal.score;
           m.pureScore = localPure;
           m.timeSeconds = bestLocal.timeSeconds;
@@ -460,96 +449,37 @@ class HallOfFameEngine {
           m.errorsCount = bestLocal.errorsCount || 0;
           m.date = new Date(bestLocal.timestamp || Date.now()).toISOString().slice(0, 10);
         }
-
-        if (isGuillermo) {
-          m.isCurrentPlayer = true;
-          playerAlreadyInList = true;
-        }
-      } else {
-        // Para cualquier otro jugador: reconocer si coincide por UUID o por Perfil (Nombre + Ciudad)
-        const isCurrentMatch = (m.deviceUuid && m.deviceUuid === myDeviceUuid) ||
-          (profile && profile.name && m.name && m.city &&
-           m.name.trim().toLowerCase() === profile.name.trim().toLowerCase() &&
-           m.city.trim().toLowerCase() === profile.city.trim().toLowerCase());
-
-        if (isCurrentMatch) {
-          m.isCurrentPlayer = true;
-          playerAlreadyInList = true;
-
-          // Si el récord local bate al del servidor con autonomía válida, actualizar
-          const localPure = bestLocal ? (typeof bestLocal.pureScore === 'number' ? bestLocal.pureScore : Math.round(bestLocal.score * (bestLocal.autonomyIndex / 100))) : 0;
-          const currentPure = typeof m.pureScore === 'number' ? m.pureScore : Math.round((m.score || 0) * ((m.autonomyIndex || 0) / 100));
-
-          if (bestLocal && localPure > currentPure && bestLocal.autonomyIndex <= 96) {
-            m.score = bestLocal.score;
-            m.pureScore = localPure;
-            m.timeSeconds = bestLocal.timeSeconds;
-            m.autonomyIndex = bestLocal.autonomyIndex;
-            m.difficulty = bestLocal.difficulty;
-            m.diffLabel = bestLocal.difficulty === 'facil' ? 'Fácil' : (bestLocal.difficulty === 'medio' ? 'Medio' : (bestLocal.difficulty === 'dificil' ? 'Difícil' : 'Endemoniado'));
-            m.seed = bestLocal.seed;
-            m.errorsCount = bestLocal.errorsCount || 0;
-            m.date = new Date(bestLocal.timestamp || Date.now()).toISOString().slice(0, 10);
-          }
-        }
       }
     });
 
     // 3. Si califica localmente y aún no figura en la lista remota, añadir su ficha
-    if (!playerAlreadyInList && (certified.length >= 3 || isGuillermo) && ((profile && profile.name) || isGuillermo)) {
-      if (isGuillermo) {
-        list.push({
-          id: 'master_founder',
-          deviceUuid: 'founder_guillermo',
-          name: 'Guillermo T.',
-          flag: '🇪🇸',
-          country: 'ES',
-          countryName: 'España',
-          city: 'Valencia',
-          age: 73,
-          ageGroup: 'legend',
-          difficulty: 'endemoniado',
-          diffLabel: 'Endemoniado',
-          score: 3735,
-          pureScore: 3137,
-          timeSeconds: 1283,
-          autonomyIndex: 84,
-          peeksCount: 0,
-          errorsCount: 11,
-          seed: 64683,
-          verified: true,
-          rank: 'Gran Maestro Puro',
-          isCurrentPlayer: true,
-          date: '2026-11-16'
-        });
-      } else if (bestLocal) {
-        const localPure = typeof bestLocal.pureScore === 'number' ? bestLocal.pureScore : Math.round(bestLocal.score * (bestLocal.autonomyIndex / 100));
-        const playerMaster = {
-          id: 'player_local_master',
-          deviceUuid: myDeviceUuid,
-          name: profile.name,
-          flag: profile.flag || '🌟',
-          country: profile.country || 'ES',
-          countryName: profile.countryName || 'España',
-          city: profile.city || 'Tu Ciudad',
-          age: Number(profile.age) || 35,
-          ageGroup: this.getAgeGroup(Number(profile.age) || 35),
-          difficulty: bestLocal.difficulty,
-          diffLabel: bestLocal.difficulty === 'facil' ? 'Fácil' : (bestLocal.difficulty === 'medio' ? 'Medio' : (bestLocal.difficulty === 'dificil' ? 'Difícil' : 'Endemoniado')),
-          score: bestLocal.score,
-          pureScore: localPure,
-          timeSeconds: bestLocal.timeSeconds,
-          autonomyIndex: bestLocal.autonomyIndex,
-          peeksCount: 0,
-          errorsCount: bestLocal.errorsCount || 0,
-          seed: bestLocal.seed || 47316,
-          verified: true,
-          rank: 'Gran Maestro Puro',
-          isCurrentPlayer: true,
-          date: new Date(bestLocal.timestamp || Date.now()).toISOString().slice(0, 10)
-        };
-        list.push(playerMaster);
-      }
+    if (!playerAlreadyInList && certified.length >= 3 && profile && profile.name && bestLocal) {
+      const localPure = typeof bestLocal.pureScore === 'number' ? bestLocal.pureScore : Math.round(bestLocal.score * (bestLocal.autonomyIndex / 100));
+      const playerMaster = {
+        id: 'player_local_master',
+        deviceUuid: myDeviceUuid,
+        name: profile.name,
+        flag: profile.flag || '🌟',
+        country: profile.country || 'ES',
+        countryName: profile.countryName || 'España',
+        city: profile.city || 'Tu Ciudad',
+        age: Number(profile.age) || 35,
+        ageGroup: this.getAgeGroup(Number(profile.age) || 35),
+        difficulty: bestLocal.difficulty,
+        diffLabel: bestLocal.difficulty === 'facil' ? 'Fácil' : (bestLocal.difficulty === 'medio' ? 'Medio' : (bestLocal.difficulty === 'dificil' ? 'Difícil' : 'Endemoniado')),
+        score: bestLocal.score,
+        pureScore: localPure,
+        timeSeconds: bestLocal.timeSeconds,
+        autonomyIndex: bestLocal.autonomyIndex,
+        peeksCount: 0,
+        errorsCount: bestLocal.errorsCount || 0,
+        seed: bestLocal.seed || 47316,
+        verified: true,
+        rank: 'Gran Maestro Puro',
+        isCurrentPlayer: true,
+        date: new Date(bestLocal.timestamp || Date.now()).toISOString().slice(0, 10)
+      };
+      list.push(playerMaster);
     }
 
     // Deduplicación estricta por id, por fundador o por nombre+ciudad
@@ -632,12 +562,8 @@ class HallOfFameEngine {
   async submitMasterToServer(profile, historyList = []) {
     this.lastSubmitError = null;
     const certified = this.getCertifiedVictories(historyList);
-    const myDeviceUuid = this.getDeviceUuid();
-    const isGuillermo = myDeviceUuid === 'founder_guillermo' ||
-                        (profile && profile.name && profile.name.toLowerCase().includes('guillermo')) ||
-                        certified.some(c => c.seed === 64683 || c.seed === 67890 || c.seed === 62002 || c.seed === 47316 || c.score === 3735 || c.score === 3560 || c.score === 3910 || c.score === 1705 || c.score === 1800);
 
-    if (!isGuillermo && (certified.length < 3 || !profile || !profile.name)) {
+    if (certified.length < 3 || !profile || !profile.name) {
       this.lastSubmitError = 'Se requieren al menos 3 victorias certificadas como Gran Maestro y un perfil completo.';
       return false;
     }
@@ -663,13 +589,13 @@ class HallOfFameEngine {
     if (!best) return false;
 
     const payload = {
-      device_uuid: isGuillermo ? 'founder_guillermo' : this.getDeviceUuid(),
-      name: isGuillermo ? 'Guillermo T.' : profile.name.trim(),
-      city: isGuillermo ? 'Valencia' : (profile.city || '').trim(),
-      age: isGuillermo ? 73 : (Number(profile.age) || 35),
-      country: isGuillermo ? 'ES' : (profile.country || 'ES'),
-      country_name: isGuillermo ? 'España' : (profile.countryName || 'España'),
-      flag: isGuillermo ? '🇪🇸' : (profile.flag || '🇪🇸'),
+      device_uuid: this.getDeviceUuid(),
+      name: profile.name.trim(),
+      city: (profile.city || '').trim(),
+      age: Number(profile.age) || 35,
+      country: profile.country || 'ES',
+      country_name: profile.countryName || 'España',
+      flag: profile.flag || '🇪🇸',
       difficulty: (best.difficulty || 'dificil').toLowerCase(),
       score: Number(best.score) || 0,
       time_seconds: Math.max(45, Number(best.timeSeconds) || 45),
@@ -728,15 +654,10 @@ class HallOfFameEngine {
    */
   async checkAndAutoUpdateMaster(profile = null, historyList = []) {
     const certified = this.getCertifiedVictories(historyList);
-    if (!certified || certified.length === 0) return false;
+    if (!certified || certified.length < 3) return false;
 
-    const myDeviceUuid = this.getDeviceUuid();
     const activeProfile = profile || this.getPlayerProfile();
-    const isGuillermo = myDeviceUuid === 'founder_guillermo' ||
-                        (activeProfile && activeProfile.name && activeProfile.name.toLowerCase().includes('guillermo')) ||
-                        certified.some(c => c.seed === 64683 || c.seed === 67890 || c.seed === 62002 || c.seed === 47316 || c.score === 3735 || c.score === 3560 || c.score === 3910 || c.score === 1705 || c.score === 1800);
-
-    if (!isGuillermo && (!activeProfile || !activeProfile.name || certified.length < 3)) {
+    if (!activeProfile || !activeProfile.name) {
       return false;
     }
 
