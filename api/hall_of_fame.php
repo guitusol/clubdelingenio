@@ -5,11 +5,13 @@
  * Arquitectura híbrida y resiliente: Base de Datos MariaDB + Fallback JSON en Servidor
  */
 
-// Cabeceras HTTP y CORS para permitir llamadas desde Web, Móvil y PWA
+// Cabeceras HTTP, CORS y anti-caché para servir siempre el ranking oficial en tiempo real
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 // Responder a preflight requests
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -467,11 +469,24 @@ if ($method === 'POST') {
         exit;
     }
 
+    // Validar dificultad y rango coherente de puntuación/autonomía
+    if (!in_array($difficulty, ['facil', 'medio', 'dificil', 'endemoniado'], true)) {
+        http_response_code(422);
+        echo json_encode(['success' => false, 'error' => 'Nivel de dificultad no válido'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($score <= 0 || $score > 6000 || $autonomyIndex > 100) {
+        http_response_code(422);
+        echo json_encode(['success' => false, 'error' => 'Puntuación o autonomía fuera de rango válido'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     // Requisito de Gran Maestro Puro: Autonomía >= 80% en Endemoniado, >= 90% en el resto, y 0 ayudas
     $minAutonomy = ($difficulty === 'endemoniado') ? 80 : 90;
     if ($autonomyIndex < $minAutonomy || $peeksCount > 0) {
         http_response_code(403);
-        echo json_encode(['success' => false, 'error' => "Se requiere al menos un {$minAutonomy}% de autonomía y cero ayudas para acceder al Salón de la Fama"]);
+        echo json_encode(['success' => false, 'error' => "Se requiere al menos un {$minAutonomy}% de autonomía y cero ayudas para acceder al Salón de la Fama"], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -546,9 +561,42 @@ if ($method === 'POST') {
         }
     }
 
-    // 2. Guardar SIEMPRE en almacenamiento persistente JSON
+    // 2. Guardar SIEMPRE en almacenamiento persistente JSON con bloqueo exclusivo atómico (flock)
+    $lockFile = $jsonFile . '.lock';
+    $lockFp = @fopen($lockFile, 'c+');
+    if ($lockFp) {
+        @flock($lockFp, LOCK_EX);
+    }
+
     $masters = loadMastersFromJson($jsonFile);
     $found = false;
+
+    // Protección anti-duplicado cruzado: impedir que la partida exacta de otro jugador (misma semilla, puntos y tiempo)
+    // sea acreditada por error a un jugador distinto
+    if ($seed > 0) {
+        foreach ($masters as $existing) {
+            $sameSeed  = (int)($existing['seed'] ?? 0) === $seed;
+            $sameScore = (int)($existing['score'] ?? 0) === $score;
+            $sameTime  = (int)($existing['timeSeconds'] ?? 0) === $timeSeconds;
+            $isSamePlayer = (
+                (!empty($deviceUuid) && ($existing['deviceUuid'] ?? '') === $deviceUuid) ||
+                (mb_strtolower(trim($existing['name'] ?? '')) === mb_strtolower(trim($name)) &&
+                 mb_strtolower(trim($existing['city'] ?? '')) === mb_strtolower(trim($city)))
+            );
+            if ($sameSeed && $sameScore && $sameTime && !$isSamePlayer) {
+                if ($lockFp) {
+                    @flock($lockFp, LOCK_UN);
+                    @fclose($lockFp);
+                }
+                http_response_code(409);
+                echo json_encode([
+                    'success' => false,
+                    'error'   => 'Esta marca exacta ya está registrada por otro maestro en el Salón de la Fama.'
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+        }
+    }
 
     foreach ($masters as &$m) {
         $matchUuid = (!empty($deviceUuid) && ($m['deviceUuid'] ?? '') === $deviceUuid);
@@ -623,6 +671,11 @@ if ($method === 'POST') {
     }
 
     saveMastersToJson($jsonFile, $masters);
+
+    if ($lockFp) {
+        @flock($lockFp, LOCK_UN);
+        @fclose($lockFp);
+    }
 
     echo json_encode([
         'success' => true,

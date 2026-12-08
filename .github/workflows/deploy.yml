@@ -39,13 +39,29 @@ jobs:
             git remote remove origin 2>/dev/null || true
             git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
 
-            # 2. Descargar e incorporar los últimos cambios de main
+            # 2. Respaldar el Salón de la Fama vivo de producción antes de actualizar código
+            HOF_BACKUP="/tmp/clubdelingenio_hall_of_fame_live.json"
+            rm -f "$HOF_BACKUP"
+            if [ -s "api/data/hall_of_fame.json" ]; then
+              cp "api/data/hall_of_fame.json" "$HOF_BACKUP"
+              echo "💾 Respaldo temporal de api/data/hall_of_fame.json guardado."
+            fi
+
+            # 3. Descargar e incorporar los últimos cambios de main
             echo "📥 Obteniendo cambios de origin/main..."
             git fetch origin main
             git reset --hard origin/main
             git remote set-url origin "https://github.com/${{ github.repository }}.git" || true
 
-            # 3. Ajuste de permisos para servidor web (Plesk/Apache/Nginx)
+            # 4. Restaurar el Salón de la Fama vivo de producción para no perder jamás jugadores reales
+            if [ -s "$HOF_BACKUP" ] && php -r 'exit(is_array(json_decode(file_get_contents($argv[1]), true)) ? 0 : 1);' "$HOF_BACKUP"; then
+              mkdir -p api/data
+              cp "$HOF_BACKUP" "api/data/hall_of_fame.json"
+              rm -f "$HOF_BACKUP"
+              echo "✅ Salón de la Fama vivo preservado tras el despliegue."
+            fi
+
+            # 5. Ajuste de permisos para servidor web (Plesk/Apache/Nginx)
             chmod -R 755 .
             chmod -R 777 api/data sudoku-arena/api/data api/rooms 2>/dev/null || true
             chmod 644 .htaccess 2>/dev/null || true
