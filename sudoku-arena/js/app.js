@@ -79,6 +79,16 @@ class SudokuApp {
   checkStartupHallOfFameEligibility() {
     if (!window.hallOfFameEngine || !this.history) return;
 
+    // Nunca interrumpir al jugador cuando entra desde un enlace de duelo, reto o semilla compartida (WhatsApp, etc.)
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.has('desafio') || urlParams.has('duel') || urlParams.has('semilla') || urlParams.has('tablero')) {
+        return;
+      }
+    } catch (e) {
+      // Ignorar si URLSearchParams no está disponible
+    }
+
     const historyList = this.history.getAll();
     const certified = window.hallOfFameEngine.getCertifiedVictories(historyList);
     if (certified.length < 3) return;
@@ -87,12 +97,19 @@ class SudokuApp {
       const profile = window.hallOfFameEngine.getPlayerProfile();
       const myUuid = window.hallOfFameEngine.getDeviceUuid();
       const remoteList = window.hallOfFameEngine.remoteMasters || [];
+      const bestRecord = window.hallOfFameEngine.getBestCertifiedRecord
+        ? window.hallOfFameEngine.getBestCertifiedRecord(historyList)
+        : null;
 
       const existsInRemote = synced && remoteList.some(m =>
         (m.deviceUuid && m.deviceUuid === myUuid) ||
         (profile && profile.name && m.name && m.city &&
           m.name.trim().toLowerCase() === profile.name.trim().toLowerCase() &&
-          m.city.trim().toLowerCase() === (profile.city || '').trim().toLowerCase())
+          m.city.trim().toLowerCase() === (profile.city || '').trim().toLowerCase()) ||
+        (bestRecord && Number(m.seed) > 0 &&
+          Number(m.seed) === Number(bestRecord.seed) &&
+          Number(m.score) === Number(bestRecord.score) &&
+          Number(m.timeSeconds) === Number(bestRecord.timeSeconds))
       );
 
       if (existsInRemote) return;
