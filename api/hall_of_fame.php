@@ -469,10 +469,10 @@ if ($method === 'POST') {
         exit;
     }
 
-    // Validar dificultad y rango coherente de puntuación/autonomía
-    if (!in_array($difficulty, ['facil', 'medio', 'dificil', 'endemoniado'], true)) {
-        http_response_code(422);
-        echo json_encode(['success' => false, 'error' => 'Nivel de dificultad no válido'], JSON_UNESCAPED_UNICODE);
+    // Validar dificultad (solo Difícil y Endemoniado) y rango coherente de puntuación/autonomía
+    if (!in_array($difficulty, ['dificil', 'endemoniado'], true)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Solo se admiten partidas en nivel Difícil o Endemoniado para el Salón de la Fama'], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

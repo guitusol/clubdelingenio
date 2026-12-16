@@ -216,8 +216,8 @@ class HallOfFameEngine {
 
   /**
    * Obtiene la lista de partidas certificadas elegibles para el Salón de la Fama.
-   * Aplica las mismas reglas estrictas que el servidor: 0 ayudas, autonomía mínima
-   * (>= 80% en Endemoniado, >= 90% en el resto), tiempo >= 45s y sin alertas de juego limpio.
+   * Aplica las mismas reglas estrictas que el servidor: solo niveles Difícil o Endemoniado,
+   * 0 ayudas, autonomía mínima (>= 80% en Endemoniado, >= 90% en Difícil), tiempo >= 45s y sin alertas de juego limpio.
    */
   getCertifiedVictories(historyList = []) {
     if (!Array.isArray(historyList)) return [];
@@ -228,6 +228,7 @@ class HallOfFameEngine {
       const timeSeconds = Number(r.timeSeconds) || 0;
       const score = Number(r.score) || 0;
       const diff = (r.difficulty || '').toLowerCase();
+      if (diff !== 'dificil' && diff !== 'endemoniado') return false;
       const minAutonomy = diff === 'endemoniado' ? 80 : 90;
       return peeks === 0 && autonomy >= minAutonomy && timeSeconds >= 45 && score > 0;
     });
