@@ -11,7 +11,7 @@ class HallOfFameEngine {
     this.PROFILE_KEY = 'sudoku_arena_player_master_profile_v1';
     this.DEVICE_UUID_KEY = 'sudoku_arena_device_uuid_v1';
     this.CACHE_KEY = 'sudoku_arena_remote_masters_cache_v1';
-    this.CLEANUP_FLAG_KEY = 'sudoku_arena_hof_identity_cleanup_v1';
+    this.CLEANUP_FLAG_KEY = 'sudoku_arena_hof_identity_cleanup_v2';
     this._purgeAutoInjectedFounderIdentity();
     // Detección automática del endpoint: si se ejecuta en GitHub Pages apunta a la API central en producción; en caso contrario, usa la ruta local
     this.API_URL = (typeof window !== 'undefined' && window.location && window.location.origin.includes('github.io'))
@@ -278,22 +278,25 @@ class HallOfFameEngine {
       let prof = null;
       try { prof = profRaw ? JSON.parse(profRaw) : null; } catch (e) { prof = null; }
 
-      const isAutoInjectedProfile = Boolean(
-        prof && (
+      const normName = (prof && typeof prof.name === 'string') ? prof.name.trim().toLowerCase() : '';
+      const normCity = (prof && typeof prof.city === 'string') ? prof.city.trim().toLowerCase() : '';
+      const isLegacyGuillermoTemplate = Boolean(
+        prof && !prof.manualRegistration && (
           prof.registeredAt === 1729760880000 ||
-          (prof.deviceUuid === 'founder_guillermo' && (!prof.name || prof.name === 'Guillermo T.'))
+          prof.deviceUuid === 'founder_guillermo' ||
+          myUuid === 'founder_guillermo' ||
+          (normName === 'guillermo t.' && normCity === 'valencia' && Number(prof.age) === 73)
         )
       );
 
-      if (isAutoInjectedProfile) {
+      if (isLegacyGuillermoTemplate) {
         localStorage.removeItem(this.PROFILE_KEY);
       } else if (prof && prof.deviceUuid === 'founder_guillermo') {
-        // Jugador veterano que ya había puesto su propio nombre: conservar su perfil con nuevo UUID
         delete prof.deviceUuid;
         localStorage.setItem(this.PROFILE_KEY, JSON.stringify(prof));
       }
 
-      if (myUuid === 'founder_guillermo' || isAutoInjectedProfile) {
+      if (myUuid === 'founder_guillermo' || isLegacyGuillermoTemplate) {
         localStorage.removeItem(this.DEVICE_UUID_KEY);
       }
       localStorage.setItem(this.CLEANUP_FLAG_KEY, '1');
@@ -320,7 +323,8 @@ class HallOfFameEngine {
   savePlayerProfile(profile) {
     try {
       if (!profile) return;
-      localStorage.setItem(this.PROFILE_KEY, JSON.stringify(profile));
+      const toSave = { ...profile, manualRegistration: true };
+      localStorage.setItem(this.PROFILE_KEY, JSON.stringify(toSave));
     } catch (e) {
       console.error('Error guardando perfil de maestro:', e);
     }

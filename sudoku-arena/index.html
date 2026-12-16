@@ -576,17 +576,17 @@
         <form id="hof-startup-invite-form" style="display: flex; flex-direction: column; gap: 0.65rem; text-align: left;">
           <div>
             <label for="hof-startup-name" style="display: block; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 0.25rem; font-weight: 600;">Tu nombre o alias público *</label>
-            <input type="text" id="hof-startup-name" maxlength="40" required placeholder="Ej. Carlos M., Ana R..." style="width: 100%; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1px solid rgba(251, 191, 36, 0.4); background: rgba(15, 23, 42, 0.85); color: #f8fafc; font-size: 0.92rem;">
+            <input type="text" id="hof-startup-name" maxlength="40" required autocomplete="off" placeholder="" style="width: 100%; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1px solid rgba(251, 191, 36, 0.4); background: rgba(15, 23, 42, 0.85); color: #f8fafc; font-size: 0.92rem;">
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.55rem;">
             <div>
               <label for="hof-startup-city" style="display: block; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 0.25rem; font-weight: 600;">Ciudad *</label>
-              <input type="text" id="hof-startup-city" maxlength="40" required placeholder="Ej. Sevilla, Madrid..." style="width: 100%; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.85); color: #f8fafc; font-size: 0.88rem;">
+              <input type="text" id="hof-startup-city" maxlength="40" required autocomplete="off" placeholder="" style="width: 100%; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.85); color: #f8fafc; font-size: 0.88rem;">
             </div>
             <div>
               <label for="hof-startup-age" style="display: block; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 0.25rem; font-weight: 600;">Edad *</label>
-              <input type="number" id="hof-startup-age" min="5" max="110" required placeholder="Ej. 45" style="width: 100%; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.85); color: #f8fafc; font-size: 0.88rem;">
+              <input type="number" id="hof-startup-age" min="5" max="110" required autocomplete="off" placeholder="" style="width: 100%; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.85); color: #f8fafc; font-size: 0.88rem;">
             </div>
           </div>
 
@@ -1482,7 +1482,7 @@
             <div class="hof-form-grid">
               <div class="hof-form-group">
                 <label for="hof-input-name" data-i18n="hof_reg_name_label">Nombre o Alias público:</label>
-                <input type="text" id="hof-input-name" class="hof-form-input" placeholder="Ej: Guillermo T." maxlength="25" required>
+                <input type="text" id="hof-input-name" class="hof-form-input" placeholder="" autocomplete="off" maxlength="25" required>
               </div>
               <div class="hof-form-group">
                 <label for="hof-select-country" data-i18n="hof_reg_country_label">País:</label>
@@ -1505,11 +1505,11 @@
               </div>
               <div class="hof-form-group">
                 <label for="hof-input-city" data-i18n="hof_reg_city_label">Ciudad / Localidad:</label>
-                <input type="text" id="hof-input-city" class="hof-form-input" placeholder="Ej: Valencia" maxlength="30" required>
+                <input type="text" id="hof-input-city" class="hof-form-input" placeholder="" autocomplete="off" maxlength="30" required>
               </div>
               <div class="hof-form-group">
                 <label for="hof-input-age" data-i18n="hof_reg_age_label">Edad (años):</label>
-                <input type="number" id="hof-input-age" class="hof-form-input" placeholder="Ej: 52" min="8" max="110" required>
+                <input type="number" id="hof-input-age" class="hof-form-input" placeholder="" autocomplete="off" min="8" max="110" required>
               </div>
             </div>
 
@@ -1663,7 +1663,7 @@ Pero si no es así... sea ético: resuelva este Sudoku dentro de la plataforma. 
 
   <!-- Scripts -->
   <script src="js/legacy-migration-notice.js?v=1.1"></script>
-  <script src="js/i18n.js?v=4.9.9"></script>
+  <script src="js/i18n.js?v=5.0.1"></script>
   <script src="js/engine/sudoku.js?v=4.9.9"></script>
   <script src="js/engine/scoring.js?v=4.9.19"></script>
   <script src="js/engine/competition.js?v=4.9.13"></script>
@@ -1671,11 +1671,11 @@ Pero si no es así... sea ético: resuelva este Sudoku dentro de la plataforma. 
   <script src="js/engine/sudoku-ocr.js?v=4.9.14"></script>
   <script src="js/engine/vault-storage.js?v=5.0.0"></script>
   <script src="js/engine/history-storage.js?v=5.0.0"></script>
-  <script src="js/engine/hall-of-fame.js?v=5.1.0"></script>
+  <script src="js/engine/hall-of-fame.js?v=5.2.0"></script>
   <script src="js/engine/backup-engine.js?v=4.9.14"></script>
   <script src="js/ui/audio.js?v=4.9.14"></script>
   <script src="js/ui/board.js?v=4.9.14"></script>
-  <script src="js/app.js?v=5.0.0"></script>
+  <script src="js/app.js?v=5.1.0"></script>
   <script>
     (function() {
       try {

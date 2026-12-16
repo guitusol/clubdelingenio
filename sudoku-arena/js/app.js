@@ -150,6 +150,15 @@ class SudokuApp {
           errEl.textContent = '';
         }
 
+        const startupName = document.getElementById('hof-startup-name');
+        const startupCity = document.getElementById('hof-startup-city');
+        const startupAge = document.getElementById('hof-startup-age');
+        const startupCountry = document.getElementById('hof-startup-country');
+        if (startupName) startupName.value = '';
+        if (startupCity) startupCity.value = '';
+        if (startupAge) startupAge.value = '';
+        if (startupCountry) startupCountry.value = 'ES';
+
         this.openModal('modal-hof-startup-invite');
         setTimeout(() => {
           document.getElementById('hof-startup-name')?.focus();
@@ -1842,6 +1851,25 @@ ${url}`;
     }
   }
 
+  populateHallOfFameForm(profile = null) {
+    const nameInput = document.getElementById('hof-input-name');
+    const cityInput = document.getElementById('hof-input-city');
+    const ageInput = document.getElementById('hof-input-age');
+    const countrySelect = document.getElementById('hof-select-country');
+
+    if (profile && profile.name) {
+      if (nameInput) nameInput.value = profile.name || '';
+      if (cityInput) cityInput.value = profile.city || '';
+      if (ageInput) ageInput.value = profile.age || '';
+      if (countrySelect && profile.country) countrySelect.value = profile.country;
+    } else {
+      if (nameInput) nameInput.value = '';
+      if (cityInput) cityInput.value = '';
+      if (ageInput) ageInput.value = '';
+      if (countrySelect) countrySelect.value = 'ES';
+    }
+  }
+
   renderHallOfFame() {
     if (!window.hallOfFameEngine) return;
 
@@ -1887,7 +1915,8 @@ ${url}`;
 
     if (count >= 3) {
       if (!profile || !profile.name) {
-        // Mostrar tarjeta de solicitud de inscripción
+        // Primera vez: mostrar propuesta de inscripción con los campos completamente en blanco
+        this.populateHallOfFameForm(null);
         if (regCard) {
           regCard.classList.remove('hidden');
           const subEl = document.getElementById('hof-reg-subtitle');
@@ -1900,7 +1929,7 @@ ${url}`;
         if (reopenBtn) reopenBtn.classList.add('hidden');
         if (enrolledCard) enrolledCard.classList.add('hidden');
       } else {
-        // Ya está inscrito
+        // Ya está inscrito: mostrar su ficha guardada (2ª, 3ª... vez)
         if (regCard) regCard.classList.add('hidden');
         if (reopenBtn) reopenBtn.classList.add('hidden');
         if (enrolledCard) {
@@ -1915,6 +1944,8 @@ ${url}`;
         }
       }
     } else {
+      // Sin 3 victorias certificadas como Gran Maestro: impedir inscripción y limpiar formulario
+      this.populateHallOfFameForm(null);
       if (regCard) regCard.classList.add('hidden');
       if (reopenBtn) reopenBtn.classList.add('hidden');
       if (enrolledCard) enrolledCard.classList.add('hidden');
@@ -2758,6 +2789,14 @@ ${url}`;
 
     // Formulario de inscripción y perfil en el Salón de la Fama
     document.getElementById('btn-hof-submit-profile')?.addEventListener('click', () => {
+      const historyList = this.history ? this.history.getAll() : [];
+      const certified = window.hallOfFameEngine ? window.hallOfFameEngine.getCertifiedVictories(historyList) : [];
+      if (certified.length < 3) {
+        this.showToast('⚠️ Necesitas al menos 3 victorias certificadas como Gran Maestro Puro para inscribirte en el Salón de la Fama.', 'warning');
+        this.renderHallOfFame();
+        return;
+      }
+
       const nameInput = document.getElementById('hof-input-name');
       const cityInput = document.getElementById('hof-input-city');
       const ageInput = document.getElementById('hof-input-age');
@@ -2826,6 +2865,14 @@ ${url}`;
     });
 
     document.getElementById('btn-hof-reopen-register')?.addEventListener('click', () => {
+      const historyList = this.history ? this.history.getAll() : [];
+      const certified = window.hallOfFameEngine ? window.hallOfFameEngine.getCertifiedVictories(historyList) : [];
+      if (certified.length < 3) {
+        this.showToast('⚠️ Necesitas al menos 3 victorias certificadas como Gran Maestro Puro para inscribirte.', 'warning');
+        return;
+      }
+      const existingProfile = window.hallOfFameEngine ? window.hallOfFameEngine.getPlayerProfile() : null;
+      this.populateHallOfFameForm(existingProfile);
       const regCard = document.getElementById('hof-registration-card');
       if (regCard) {
         regCard.classList.remove('hidden');
@@ -2843,6 +2890,14 @@ ${url}`;
     // Formulario directo del modal de invitación automática al Salón de la Fama al entrar
     document.getElementById('hof-startup-invite-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
+      const startupHistory = this.history ? this.history.getAll() : [];
+      const startupCertified = window.hallOfFameEngine ? window.hallOfFameEngine.getCertifiedVictories(startupHistory) : [];
+      if (startupCertified.length < 3) {
+        this.closeModal('modal-hof-startup-invite');
+        this.showToast('⚠️ Necesitas al menos 3 victorias certificadas como Gran Maestro Puro para inscribirte.', 'warning');
+        return;
+      }
+
       const nameInput = document.getElementById('hof-startup-name');
       const cityInput = document.getElementById('hof-startup-city');
       const ageInput = document.getElementById('hof-startup-age');
@@ -2932,18 +2987,14 @@ ${url}`;
     document.getElementById('btn-hof-invite-close')?.addEventListener('click', dismissStartupInvite);
 
     document.getElementById('btn-hof-edit-profile')?.addEventListener('click', () => {
-      const p = window.hallOfFameEngine.getPlayerProfile();
-      if (p) {
-        const nameInput = document.getElementById('hof-input-name');
-        const cityInput = document.getElementById('hof-input-city');
-        const ageInput = document.getElementById('hof-input-age');
-        const countrySelect = document.getElementById('hof-select-country');
-
-        if (nameInput) nameInput.value = p.name || '';
-        if (cityInput) cityInput.value = p.city || '';
-        if (ageInput) ageInput.value = p.age || '';
-        if (countrySelect && p.country) countrySelect.value = p.country;
+      const historyList = this.history ? this.history.getAll() : [];
+      const certified = window.hallOfFameEngine ? window.hallOfFameEngine.getCertifiedVictories(historyList) : [];
+      if (certified.length < 3) {
+        this.showToast('⚠️ Necesitas al menos 3 victorias certificadas como Gran Maestro Puro.', 'warning');
+        return;
       }
+      const p = window.hallOfFameEngine.getPlayerProfile();
+      this.populateHallOfFameForm(p);
       document.getElementById('hof-registration-card')?.classList.remove('hidden');
       document.getElementById('hof-enrolled-card')?.classList.add('hidden');
     });
