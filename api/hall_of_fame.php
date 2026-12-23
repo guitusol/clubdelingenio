@@ -332,7 +332,7 @@ if ($method === 'GET') {
                 $params['diff'] = $diff;
             }
 
-            $sql .= " ORDER BY score DESC, time_seconds ASC LIMIT :limit";
+            $sql .= " ORDER BY ROUND(score * (autonomy_index / 100)) DESC, autonomy_index DESC, score DESC, time_seconds ASC LIMIT :limit";
 
             $stmt = $pdo->prepare($sql);
             foreach ($params as $k => $v) {
@@ -364,6 +364,7 @@ if ($method === 'GET') {
                         'difficulty'    => $r['difficulty'],
                         'diffLabel'     => $diffLabels[$r['difficulty']] ?? ucfirst($r['difficulty']),
                         'score'         => (int)$r['score'],
+                        'pureScore'     => (int)round(((int)$r['score']) * (((int)$r['autonomy_index']) / 100)),
                         'timeSeconds'   => (int)$r['time_seconds'],
                         'autonomyIndex' => (int)$r['autonomy_index'],
                         'peeksCount'    => (int)$r['peeks_count'],
@@ -633,8 +634,17 @@ if ($method === 'POST') {
                 $m['seed']          = $seed;
                 $m['date']          = date('Y-m-d');
             } else {
-                // Si la puntuación actual es inferior, mantenemos su récord pero vinculamos el dispositivo si no tenía
-                if (empty($m['deviceUuid'])) {
+                // Si la puntuación actual es inferior, mantenemos intacto su mejor récord
+                // pero permitimos actualizar datos de perfil del mismo dispositivo y vincular si venía de plantilla legacy
+                if ($matchUuid) {
+                    $m['name']        = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+                    $m['city']        = htmlspecialchars($city, ENT_QUOTES, 'UTF-8');
+                    $m['age']         = $age;
+                    $m['ageGroup']    = $ageGroup;
+                    $m['country']     = $country;
+                    $m['countryName'] = $countryName;
+                    $m['flag']        = $flag;
+                } elseif (empty($m['deviceUuid']) || ($m['deviceUuid'] ?? '') === 'founder_guillermo') {
                     $m['deviceUuid'] = $deviceUuid;
                 }
             }

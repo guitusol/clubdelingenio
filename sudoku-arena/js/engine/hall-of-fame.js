@@ -419,7 +419,7 @@ class HallOfFameEngine {
         const localPure = bestLocal ? (typeof bestLocal.pureScore === 'number' ? bestLocal.pureScore : Math.round(bestLocal.score * (bestLocal.autonomyIndex / 100))) : 0;
         const currentPure = typeof m.pureScore === 'number' ? m.pureScore : Math.round((m.score || 0) * ((m.autonomyIndex || 0) / 100));
 
-        if (bestLocal && localPure > currentPure && bestLocal.autonomyIndex <= 96) {
+        if (bestLocal && localPure > currentPure && bestLocal.autonomyIndex <= 100) {
           m.score = bestLocal.score;
           m.pureScore = localPure;
           m.timeSeconds = bestLocal.timeSeconds;
