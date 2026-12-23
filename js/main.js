@@ -9,7 +9,8 @@ import { ClubI18n } from './i18n.js?v=20261030c';
 import { HallOfFameWidget } from './hall-of-fame-widget.js';
 
 document.addEventListener('DOMContentLoaded', () => {
-  seedGuillermoHistory();
+  // Desactivado: la portada nunca debe sobrescribir el historial, perfil ni UUID de los jugadores
+  // seedGuillermoHistory();
   initEnvironmentLinks();
   initSmoothScroll();
   initMigrationBridge();
@@ -337,25 +338,7 @@ function seedGuillermoHistory() {
       localStorage.setItem(vaultKey, JSON.stringify(guillermoVault));
     }
 
-    // Perfil de Gran Maestro Fundador
-    const storedProf = localStorage.getItem(profileKey);
-    let profObj = null;
-    try { profObj = storedProf ? JSON.parse(storedProf) : null; } catch(e){}
-
-    if (!profObj || profObj.city === 'Madrid' || !profObj.city || profObj.name === 'Guillermo T.' || profObj.name === 'Guillermo') {
-      localStorage.setItem(profileKey, JSON.stringify({
-        deviceUuid: 'founder_guillermo',
-        name: 'Guillermo T.',
-        country: 'ES',
-        countryName: 'España',
-        flag: '🇪🇸',
-        city: 'Valencia',
-        age: 73,
-        ageGroup: 'legend',
-        isFounder: true
-      }));
-    }
-    localStorage.setItem('sudoku_arena_device_uuid_v1', 'founder_guillermo');
+    // Nota: ya no se inyecta ni sobrescribe ningún perfil ni deviceUuid desde la portada.
   } catch (e) {
     console.warn('Error al inicializar historial de Guillermo:', e);
   }
