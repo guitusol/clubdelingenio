@@ -565,7 +565,32 @@ class SudokuApp {
   render() {
     this.candidateMap = SudokuEngine.getAllCandidates(this.currentBoard);
     this.boardUI.render(this.gameData, this.currentBoard, this.scoring, this.candidateMap);
+    this.updateNumpadCompletedState();
     this.updateStatsUI();
+  }
+
+  /**
+   * Atenúa y desactiva en el teclado numérico los dígitos (1-9) que ya aparecen 9 veces en el tablero
+   */
+  updateNumpadCompletedState() {
+    if (!this.currentBoard) return;
+    const counts = Array(10).fill(0);
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        const val = this.currentBoard[r][c];
+        if (val >= 1 && val <= 9) {
+          counts[val]++;
+        }
+      }
+    }
+
+    document.querySelectorAll('.numpad-btn').forEach(btn => {
+      const num = parseInt(btn.dataset.num, 10);
+      const isDone = counts[num] >= 9;
+      btn.classList.toggle('numpad-completed', isDone);
+      btn.disabled = isDone;
+      btn.setAttribute('aria-disabled', isDone ? 'true' : 'false');
+    });
   }
 
   /**

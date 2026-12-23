@@ -11,7 +11,7 @@ class HallOfFameEngine {
     this.PROFILE_KEY = 'sudoku_arena_player_master_profile_v1';
     this.DEVICE_UUID_KEY = 'sudoku_arena_device_uuid_v1';
     this.CACHE_KEY = 'sudoku_arena_remote_masters_cache_v1';
-    this.CLEANUP_FLAG_KEY = 'sudoku_arena_hof_identity_cleanup_v2';
+    this.CLEANUP_FLAG_KEY = 'sudoku_arena_hof_identity_cleanup_v3';
     this._purgeAutoInjectedFounderIdentity();
     // Detección automática del endpoint: si se ejecuta en GitHub Pages apunta a la API central en producción; en caso contrario, usa la ruta local
     this.API_URL = (typeof window !== 'undefined' && window.location && window.location.origin.includes('github.io'))
@@ -273,8 +273,11 @@ class HallOfFameEngine {
    */
   _purgeAutoInjectedFounderIdentity() {
     try {
-      if (localStorage.getItem(this.CLEANUP_FLAG_KEY) === '1') return;
       const myUuid = localStorage.getItem(this.DEVICE_UUID_KEY);
+      if (myUuid === 'founder_guillermo') {
+        localStorage.removeItem(this.DEVICE_UUID_KEY);
+      }
+
       const profRaw = localStorage.getItem(this.PROFILE_KEY);
       let prof = null;
       try { prof = profRaw ? JSON.parse(profRaw) : null; } catch (e) { prof = null; }
@@ -282,7 +285,7 @@ class HallOfFameEngine {
       const normName = (prof && typeof prof.name === 'string') ? prof.name.trim().toLowerCase() : '';
       const normCity = (prof && typeof prof.city === 'string') ? prof.city.trim().toLowerCase() : '';
       const isLegacyGuillermoTemplate = Boolean(
-        prof && !prof.manualRegistration && (
+        prof && !prof.explicitSelfClaimV3 && (
           prof.registeredAt === 1729760880000 ||
           prof.deviceUuid === 'founder_guillermo' ||
           myUuid === 'founder_guillermo' ||
@@ -297,10 +300,9 @@ class HallOfFameEngine {
         localStorage.setItem(this.PROFILE_KEY, JSON.stringify(prof));
       }
 
-      if (myUuid === 'founder_guillermo' || isLegacyGuillermoTemplate) {
-        localStorage.removeItem(this.DEVICE_UUID_KEY);
+      if (localStorage.getItem(this.CLEANUP_FLAG_KEY) !== '1') {
+        localStorage.setItem(this.CLEANUP_FLAG_KEY, '1');
       }
-      localStorage.setItem(this.CLEANUP_FLAG_KEY, '1');
     } catch (e) {
       // Ignorar errores de almacenamiento
     }
@@ -324,7 +326,7 @@ class HallOfFameEngine {
   savePlayerProfile(profile) {
     try {
       if (!profile) return;
-      const toSave = { ...profile, manualRegistration: true };
+      const toSave = { ...profile, manualRegistration: true, explicitSelfClaimV3: true };
       localStorage.setItem(this.PROFILE_KEY, JSON.stringify(toSave));
     } catch (e) {
       console.error('Error guardando perfil de maestro:', e);
@@ -337,7 +339,7 @@ class HallOfFameEngine {
   getDeviceUuid() {
     try {
       let uuid = localStorage.getItem(this.DEVICE_UUID_KEY);
-      if (!uuid) {
+      if (!uuid || uuid === 'founder_guillermo') {
         uuid = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10);
         localStorage.setItem(this.DEVICE_UUID_KEY, uuid);
       }
@@ -387,14 +389,29 @@ class HallOfFameEngine {
 
     let playerAlreadyInList = false;
 
-    // 2. Comprobar si el jugador actual ya está en el ranking (por UUID o por perfil explícito Nombre + Ciudad)
+    // 2. Comprobar si el jugador actual ya está en el ranking (solo por UUID propio no-fundador o perfil verificado de Maestro)
+    const isEligibleMaster = certified.length >= 3;
     list.forEach(m => {
-      const isCurrentMatch = (m.deviceUuid && m.deviceUuid === myDeviceUuid) ||
-        (profile && profile.name && m.name && m.city &&
-         m.name.trim().toLowerCase() === profile.name.trim().toLowerCase() &&
-         m.city.trim().toLowerCase() === (profile.city || '').trim().toLowerCase());
+      m.isCurrentPlayer = false;
+      const matchesPersonalUuid = Boolean(
+        m.deviceUuid &&
+        m.deviceUuid !== 'founder_guillermo' &&
+        myDeviceUuid &&
+        myDeviceUuid !== 'founder_guillermo' &&
+        m.deviceUuid === myDeviceUuid
+      );
+      const matchesVerifiedProfile = Boolean(
+        isEligibleMaster &&
+        profile &&
+        profile.explicitSelfClaimV3 &&
+        profile.name &&
+        m.name &&
+        m.city &&
+        m.name.trim().toLowerCase() === profile.name.trim().toLowerCase() &&
+        m.city.trim().toLowerCase() === (profile.city || '').trim().toLowerCase()
+      );
 
-      if (isCurrentMatch) {
+      if (matchesPersonalUuid || matchesVerifiedProfile) {
         m.isCurrentPlayer = true;
         playerAlreadyInList = true;
 

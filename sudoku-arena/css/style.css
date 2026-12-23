@@ -535,6 +535,18 @@ body {
   border-color: var(--border-thick);
 }
 
+.numpad-btn.numpad-completed,
+.numpad-btn:disabled {
+  opacity: 0.22;
+  background: transparent;
+  border: 1px dashed var(--border-grid);
+  color: var(--text-muted);
+  box-shadow: none;
+  cursor: default;
+  pointer-events: none;
+  transform: none;
+}
+
 /* --- BARRA DE OPERACIONES TÁCTICAS MÓVIL --- */
 .mobile-tactical-toolbar {
   display: grid;
