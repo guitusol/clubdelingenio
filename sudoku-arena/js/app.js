@@ -1878,6 +1878,11 @@ ${url}`;
 
     if (certified.length >= 3 && (!profile || !profile.name)) {
       setTimeout(() => {
+        const latestProfile = window.hallOfFameEngine ? window.hallOfFameEngine.getPlayerProfile() : null;
+        if (latestProfile && latestProfile.name) {
+          this.renderHallOfFame();
+          return;
+        }
         const regCard = document.getElementById('hof-registration-card');
         if (regCard) {
           regCard.classList.remove('hidden');
@@ -1891,7 +1896,7 @@ ${url}`;
           window.i18n ? window.i18n.t('hof_reg_welcome_toast') : '🎖️ ¡Cumples los requisitos para inscribirte en el Salón de la Fama! Completa tu ficha a continuación.',
           'info'
         );
-      }, 250);
+      }, 300);
     }
   }
 
