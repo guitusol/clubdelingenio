@@ -306,11 +306,10 @@ class HallOfFameEngine {
       const normName = (prof && typeof prof.name === 'string') ? prof.name.trim().toLowerCase() : '';
       const normCity = (prof && typeof prof.city === 'string') ? prof.city.trim().toLowerCase() : '';
       const isLegacyGuillermoTemplate = Boolean(
-        prof && !prof.explicitSelfClaimV3 && (
+        prof && !prof.explicitSelfClaimV3 && !prof.manualRegistration && (
           prof.registeredAt === 1729760880000 ||
           prof.deviceUuid === 'founder_guillermo' ||
-          myUuid === 'founder_guillermo' ||
-          (normName === 'guillermo t.' && normCity === 'valencia' && Number(prof.age) === 73)
+          myUuid === 'founder_guillermo'
         )
       );
 
@@ -547,6 +546,26 @@ class HallOfFameEngine {
           if (data && data.success && Array.isArray(data.masters) && data.masters.length > 0) {
             this.remoteMasters = data.masters;
             localStorage.setItem(this.CACHE_KEY, JSON.stringify(data.masters));
+
+            // Auto-recuperar perfil local si este dispositivo (UUID) ya está registrado en el servidor
+            const currentProfile = this.getPlayerProfile();
+            const myUuid = this.getDeviceUuid();
+            if ((!currentProfile || !currentProfile.name) && myUuid && myUuid !== 'founder_guillermo') {
+              const matchedRemote = data.masters.find(m => m && m.deviceUuid === myUuid && m.name);
+              if (matchedRemote) {
+                this.savePlayerProfile({
+                  name: matchedRemote.name,
+                  city: matchedRemote.city || '',
+                  age: Number(matchedRemote.age) || 35,
+                  ageGroup: matchedRemote.ageGroup || this.getAgeGroup(Number(matchedRemote.age) || 35),
+                  country: matchedRemote.country || 'ES',
+                  countryName: matchedRemote.countryName || 'España',
+                  flag: matchedRemote.flag || '🇪🇸',
+                  registeredAt: Date.now()
+                });
+              }
+            }
+
             return true;
           }
         }
