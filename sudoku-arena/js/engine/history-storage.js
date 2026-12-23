@@ -162,12 +162,21 @@ class HistoryStorage {
     const autonomyIndex = Number(gameData.autonomyIndex) || 0;
     const pureScore = Number(gameData.pureScore) || Math.round(score * (autonomyIndex / 100));
 
+    // Regla de Primer Intento: comprobar si esta semilla ya fue jugada previamente en esta dificultad
+    const seedVal = gameData.seed ?? null;
+    const alreadyPlayedSeed = seedVal !== null && list.some(
+      r => r && r.difficulty === diff && r.seed !== null && r.seed !== undefined && String(r.seed) === String(seedVal)
+    );
+    const isFirstAttempt = !gameData.isRematch && !alreadyPlayedSeed;
+
     const record = {
       id: `game_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
       timestamp: Date.now(),
       difficulty: diff,
       mode: gameData.mode || 'standard', // 'standard', 'weekly', 'custom', 'duel'
-      seed: gameData.seed ?? null,
+      seed: seedVal,
+      isFirstAttempt: isFirstAttempt,
+      isRematch: Boolean(gameData.isRematch),
       score: score,
       pureScore: pureScore,
       maxTheoreticalScore: Number(gameData.maxTheoreticalScore) || 0,

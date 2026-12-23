@@ -1071,8 +1071,10 @@ class SudokuApp {
           peeksAllCount: summary.peeksAllCount || 0,
           errorsCount: summary.errorsCount,
           fairPlayFlag: summary.fairPlayFlag,
+          isRematch: Boolean(this.isCurrentGameRematch),
           customName: this.gameData?.customName || null
         });
+        this.isCurrentGameRematch = false;
         this.updateHistoryBadge();
 
         // Si el jugador ya está inscrito en el Salón de la Fama, sincronizar automáticamente su mejor marca
@@ -2367,7 +2369,9 @@ ${url}`;
       card.querySelector('[data-action="rematch"]')?.addEventListener('click', () => {
         this.closeModal('modal-history');
         this.newGame(item.difficulty, item.seed);
-        this.showToast(window.i18n ? window.i18n.t('toast_rematch_loaded', { diff: diffLabel, seed: item.seed }) : `Cargada revancha en ${diffLabel} (Semilla: ${item.seed})`, 'info');
+        this.isCurrentGameRematch = true;
+        const baseMsg = window.i18n ? window.i18n.t('toast_rematch_loaded', { diff: diffLabel, seed: item.seed }) : `Cargada revancha en ${diffLabel} (Semilla: ${item.seed})`;
+        this.showToast(`${baseMsg} · Solo el 1.er intento cuenta para el Salón de la Fama.`, 'info');
       });
 
       card.querySelector('[data-action="duel"]')?.addEventListener('click', () => {

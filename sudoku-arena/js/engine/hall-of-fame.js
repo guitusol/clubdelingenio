@@ -216,22 +216,43 @@ class HallOfFameEngine {
 
   /**
    * Obtiene la lista de partidas certificadas elegibles para el Salón de la Fama.
-   * Aplica las mismas reglas estrictas que el servidor: solo niveles Difícil o Endemoniado,
-   * 0 ayudas, autonomía mínima (>= 80% en Endemoniado, >= 90% en Difícil), tiempo >= 45s y sin alertas de juego limpio.
+   * Aplica las mismas reglas estrictas que el servidor + Regla de Primer Intento:
+   * - Solo niveles Difícil o Endemoniado, 0 ayudas, autonomía mínima (>= 80% Endemoniado, >= 90% Difícil), tiempo >= 45s y sin alertas.
+   * - Solo cuenta el PRIMER intento de cada semilla (las revanchas o repeticiones de tableros ya vistos no puntúan para el Salón).
    */
   getCertifiedVictories(historyList = []) {
     if (!Array.isArray(historyList)) return [];
-    return historyList.filter(r => {
-      if (!r || r.fairPlayFlag) return false;
+
+    // Recorrer en orden cronológico (más antiguo primero) para registrar el primer intento de cada semilla
+    const chronological = historyList.slice().sort((a, b) => (Number(a?.timestamp) || 0) - (Number(b?.timestamp) || 0));
+    const seenSeeds = new Set();
+    const eligible = [];
+
+    for (const r of chronological) {
+      if (!r) continue;
+      const diff = (r.difficulty || '').toLowerCase();
+      const hasSeed = r.seed !== null && r.seed !== undefined && String(r.seed).trim() !== '';
+      const seedKey = hasSeed ? `${diff}:${String(r.seed).trim()}` : null;
+
+      const isRepeat = Boolean(r.isRematch) || r.isFirstAttempt === false || (seedKey !== null && seenSeeds.has(seedKey));
+      if (seedKey !== null) {
+        seenSeeds.add(seedKey);
+      }
+
+      if (isRepeat || r.fairPlayFlag) continue;
       const peeks = Number(r.peeksCount ?? ((r.peeksCellCount || 0) + (r.peeksAllCount || 0))) || 0;
       const autonomy = Number(r.autonomyIndex) || 0;
       const timeSeconds = Number(r.timeSeconds) || 0;
       const score = Number(r.score) || 0;
-      const diff = (r.difficulty || '').toLowerCase();
-      if (diff !== 'dificil' && diff !== 'endemoniado') return false;
+      if (diff !== 'dificil' && diff !== 'endemoniado') continue;
       const minAutonomy = diff === 'endemoniado' ? 80 : 90;
-      return peeks === 0 && autonomy >= minAutonomy && timeSeconds >= 45 && score > 0;
-    });
+
+      if (peeks === 0 && autonomy >= minAutonomy && timeSeconds >= 45 && score > 0) {
+        eligible.push(r);
+      }
+    }
+
+    return eligible;
   }
 
   /**
