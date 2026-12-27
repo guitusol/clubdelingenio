@@ -417,7 +417,7 @@ class SudokuApp {
     if (this.dom.keypad) {
       this.dom.keypad.addEventListener('click', (e) => {
         const btn = e.target.closest('.keypad-btn');
-        if (!btn) return;
+        if (!btn || btn.disabled) return;
         const val = btn.dataset.val;
         if (val === 'clear') {
           this.setCellValue(this.selectedRow, this.selectedCol, 0);
@@ -587,6 +587,34 @@ class SudokuApp {
 
     this.updateRightBoardDisplay();
     this.updateHighlights();
+    this.updateKeypadCompletedState();
+  }
+
+  /**
+   * Atenúa y deshabilita en el teclado numérico inferior los dígitos (1-9)
+   * que ya han completado sus 9 posiciones en el tablero (igual que en Sudoku Arena).
+   */
+  updateKeypadCompletedState() {
+    if (!this.dom.keypad || !this.playGrid) return;
+
+    const counts = Array(10).fill(0);
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        const val = this.playGrid[r][c];
+        if (val >= 1 && val <= 9) {
+          counts[val]++;
+        }
+      }
+    }
+
+    this.dom.keypad.querySelectorAll('.keypad-btn[data-val]').forEach(btn => {
+      const num = parseInt(btn.dataset.val, 10);
+      if (Number.isNaN(num) || num < 1 || num > 9) return;
+      const isDone = counts[num] >= 9;
+      btn.classList.toggle('keypad-completed', isDone);
+      btn.disabled = isDone;
+      btn.setAttribute('aria-disabled', isDone ? 'true' : 'false');
+    });
   }
 
   /**
